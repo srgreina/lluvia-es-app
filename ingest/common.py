@@ -19,6 +19,14 @@ class AemetError(Exception):
     """Error reintentable (429, estado != 200, respuesta vacía)."""
 
 
+class AemetLimite(AemetError):
+    """429: se superó el límite de peticiones de la clave. Puede traer el Retry-After de AEMET."""
+
+    def __init__(self, mensaje, retry_after=None):
+        super().__init__(mensaje)
+        self.retry_after = retry_after
+
+
 class SinDatos(Exception):
     """AEMET responde 404: no hay datos para esos criterios (no se reintenta)."""
 
@@ -43,8 +51,29 @@ def _decodificar(contenido):
     raise AemetError("Respuesta de datos no es JSON válido")
 
 
-@retry(stop=stop_after_attempt(5),
-       wait=wait_exponential(multiplier=2, min=2, max=60),
+_espera_normal = wait_exponential(multiplier=2, min=2, max=60)
+
+
+def _espera(estado):
+    """Errores normales: 2-60 s. Ante un 429 se espera más (15, 30, 60, 120 s...) y, si AEMET dice
+    cuánto, al menos eso: el límite es por minuto y reintentar enseguida solo lo agrava."""
+    exc = estado.outcome.exception() if estado.outcome else None
+    if isinstance(exc, AemetLimite):
+        base = min(120, 15 * 2 ** (estado.attempt_number - 1))
+        return min(180, max(base, exc.retry_after or 0))
+    return _espera_normal(estado)
+
+
+def _limite(r, que):
+    try:
+        ra = int(r.headers.get("Retry-After", ""))
+    except ValueError:
+        ra = None
+    return AemetLimite(f"429 rate limit{que}", ra)
+
+
+@retry(stop=stop_after_attempt(6),
+       wait=_espera,
        retry=retry_if_exception_type((requests.RequestException, AemetError)),
        reraise=True)
 def aemet_get(ruta):
@@ -55,7 +84,7 @@ def aemet_get(ruta):
     r = requests.get(BASE + ruta, headers={"api_key": clave, "accept": "application/json"},
                      timeout=30)
     if r.status_code == 429:
-        raise AemetError("429 rate limit")
+        raise _limite(r, "")
     if r.status_code == 404:
         raise SinDatos(ruta)
     r.raise_for_status()
@@ -66,7 +95,7 @@ def aemet_get(ruta):
         raise AemetError(f"estado={meta.get('estado')} descripcion={meta.get('descripcion')}")
     d = requests.get(meta["datos"], timeout=60)
     if d.status_code == 429:
-        raise AemetError("429 rate limit en datos")
+        raise _limite(d, " en datos")
     d.raise_for_status()
     return _decodificar(d.content)
 

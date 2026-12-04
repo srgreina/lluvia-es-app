@@ -1,3 +1,4 @@
+import os
 """Pruebas sin red: coordenadas, asignación municipio->estación y fusión/latest de la ingesta.
 Ejecutar:  python -m tests.test_core
 """
@@ -136,6 +137,40 @@ def test_sustitutos():
     assert ef["P"] == {"2026-11-01": 1.0} and usados["P"]["estacion"] == "C"
     ef, usados = horario.dias_efectivos({"C": {"x": 1}, "P": {"x": 2}}, s)
     assert ef["P"] == {"x": 2} and usados == {}
+
+
+def test_reintento_429():
+    from unittest import mock
+
+    from ingest import common
+
+    class R:
+        def __init__(self, code, body=None, headers=None):
+            self.status_code, self._b, self.headers = code, body, headers or {}
+            self.content = b'[{"a": 1}]'
+
+        def json(self):
+            return self._b
+
+        def raise_for_status(self):
+            pass
+
+    meta = {"estado": 200, "datos": "https://x/d"}
+    esperas = []
+    secuencia = iter([R(429, headers={"Retry-After": "90"}), R(429), R(200, meta), R(200)])
+    os.environ["AEMET_API_KEY"] = "x"
+    common.aemet_get.retry.sleep = esperas.append
+    with mock.patch.object(common.requests, "get", lambda *a, **k: next(secuencia)):
+        assert common.aemet_get("/ruta") == [{"a": 1}]
+    assert esperas == [90, 30], esperas   # respeta Retry-After y, sin él, 15 -> 30 s
+    esperas.clear()
+    with mock.patch.object(common.requests, "get", lambda *a, **k: R(429)):
+        try:
+            common.aemet_get("/ruta")
+            raise AssertionError("debía fallar")
+        except common.AemetLimite:
+            pass
+    assert esperas == [15, 30, 60, 120, 120] and sum(esperas) < 400, esperas
 
 
 def test_embalses():
