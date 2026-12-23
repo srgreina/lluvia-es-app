@@ -2,9 +2,7 @@ name: Ingesta horaria
 
 on:
   schedule:
-    - cron: "7 * * * *"    # cada hora, minuto 7 (evita la hora en punto)
-    - cron: "37 * * * *"   # refuerzo: GitHub descarta ejecuciones programadas con frecuencia
-    - cron: "52 * * * *"   # refuerzo; la ingesta es idempotente
+    - cron: "7 * * * *"    # respaldo: quien la lanza cada hora es reloj.yml
   workflow_dispatch:
 
 permissions:

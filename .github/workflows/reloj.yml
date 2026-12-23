@@ -1,0 +1,52 @@
+# El cron de GitHub descarta más de la mitad de las ejecuciones. Este reloj espera y lanza "Ingesta horaria" a las
+# XX:40 (AEMET publica cada hora hacia el minuto 30). Hace 5 vueltas y se releva a sí mismo.
+name: Reloj de la ingesta
+
+on:
+  schedule:
+    - cron: "19 * * * *"   # respaldo: si la cadena se corta, la reinicia; si está viva, sale enseguida
+  workflow_dispatch:
+
+permissions:
+  actions: write
+
+jobs:
+  reloj:
+    runs-on: ubuntu-latest
+    timeout-minutes: 345
+    env:
+      GH_TOKEN: ${{ github.token }}
+      API: repos/${{ github.repository }}/actions/workflows
+    steps:
+      - name: Comprobar que no hay otro reloj en marcha
+        id: turno
+        run: |
+          sleep 45   # deja terminar al reloj que nos da el relevo
+          otros=0
+          for estado in in_progress queued; do
+            n=$(gh api "$API/reloj.yml/runs?status=$estado" --jq "[.workflow_runs[] | select(.id < $GITHUB_RUN_ID)] | length")
+            otros=$((otros + n))
+          done
+          echo "Relojes anteriores activos: $otros"
+          if [ "$otros" -eq 0 ]; then echo "mio=si" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Lanzar la ingesta cada hora
+        if: steps.turno.outputs.mio == 'si'
+        run: |
+          for vuelta in 1 2 3 4 5; do
+            ahora=$(date +%s)
+            objetivo=$(( ahora / 3600 * 3600 + 2400 ))
+            if [ "$objetivo" -le "$ahora" ]; then objetivo=$((objetivo + 3600)); fi
+            echo "Vuelta $vuelta: espero hasta $(date -u -d @$objetivo +%H:%M) UTC"
+            sleep $((objetivo - ahora))
+            gh api -X POST "$API/horario.yml/dispatches" -f ref=main || echo "::warning::No se pudo lanzar la ingesta"
+          done
+
+      - name: Pasar el relevo
+        if: always() && steps.turno.outputs.mio == 'si'
+        run: |
+          for i in 1 2 3 4 5; do
+            gh api -X POST "$API/reloj.yml/dispatches" -f ref=main && exit 0
+            sleep $((i * 10))
+          done
+          exit 1

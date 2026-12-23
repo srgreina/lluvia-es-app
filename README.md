@@ -22,7 +22,7 @@ Datos © AEMET (AEMET OpenData). Uso y reproducción permitidos citando a AEMET 
 - `ingest/horario.py`: observación horaria → `horario/AAAA/MM.parquet` + `latest.json`.
 - `ingest/historico.py`: climatología mensual de AEMET (1996 hasta el año en curso) -> `mensual/<estacion>.json`.
 - `ingest/embalses.py`: volumen diario de los embalses de la provincia (SAIH Hidrosur) -> `embalses.json` y `embalses/historico.csv`.
-- `.github/workflows/`: `horario.yml` (cada hora, minuto 7), `catalogo.yml` (día 2 de cada mes y manual), `historico.yml` (día 3 de cada mes y manual) y `embalses.yml` (cada día, 08:41 UTC).
+- `.github/workflows/`: `reloj.yml` (lanza la ingesta cada hora, minuto 40, y se releva solo), `horario.yml` (la ingesta; cron de respaldo), `catalogo.yml` (día 2 de cada mes y manual), `historico.yml` (día 3 de cada mes y manual) y `embalses.yml` (cada día, 08:41 UTC).
 - `tests/test_core.py`: pruebas sin red (`python -m tests.test_core`).
 
 ## Secrets necesarios (Settings → Secrets and variables → Actions)
@@ -44,6 +44,6 @@ La media de cada mes sale de la serie de `mensual/` (años completos anteriores 
 Cada municipio usa la **estación más cercana** con observación horaria (puede estar en otra provincia) y se guarda la distancia. Si supera `umbral_aviso_km`, el dato se marca como orientativo.
 
 ## Si algo falla
-- **Ingesta sin ejecutarse:** el cron de GitHub puede retrasarse o no dispararse; el workflow se puede lanzar a mano.
+- **Ingesta sin ejecutarse:** el cron de GitHub puede retrasarse o no dispararse; por eso la lanza `reloj.yml`. Si la cadena se corta, su cron la reinicia; también se puede lanzar a mano **Reloj de la ingesta**.
 - **Errores 403 al publicar:** caducidad o permisos del `DATOS_TOKEN` (debe tener *Contents: Read and write* sobre `lluvia-es-datos`).
 - **Histórico:** AEMET limita cada consulta a 36 meses; el código pide tramos de 3 años.
