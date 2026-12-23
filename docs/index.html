@@ -69,12 +69,16 @@ aside{background:var(--card);border:1px solid var(--line);border-radius:14px;min
 .badge.ok{background:var(--ok-bg);color:var(--ok-fg)}
 .badge.near{background:var(--near-bg);color:var(--near-fg)}
 .badge.warn{background:var(--warn-bg);color:var(--warn-fg)}
-.reading{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin:14px 0 4px}
+.reading{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:14px 0 0}
+.lect{flex:1;min-width:0}
+.lect > .num,.lect > .note{text-align:center}
+.lect > .note{margin-top:2px}
+.reading + .note{margin-top:8px}
 .num{font:700 60px/.95 var(--display);font-variant-numeric:tabular-nums;letter-spacing:-.01em}
 .num small{font:500 20px var(--display);color:var(--muted);margin-left:6px;letter-spacing:0}
 .num.empty{font-size:34px;color:var(--muted)}
 .note{color:var(--muted);font-size:14px}
-.gauge{display:flex;gap:6px;height:132px;flex:none}
+.gauge{display:flex;gap:6px;height:116px;flex:none}
 .tube{position:relative;width:30px;height:100%;border:2px solid var(--fg);border-radius:8px 8px 17px 17px;overflow:hidden}
 .fill{position:absolute;left:0;right:0;bottom:0;height:0;transition:height .6s cubic-bezier(.2,.7,.2,1)}
 .ticks{position:relative;width:34px;height:calc(100% - 4px);margin:2px 0}
@@ -97,10 +101,11 @@ ol.rank .v{font:700 18px var(--display);font-variant-numeric:tabular-nums}
 .legend i{display:block;height:8px;margin-bottom:3px}
 .legend span:first-child i{border-radius:4px 0 0 4px}
 .legend span:last-child i{border-radius:0 4px 4px 0}
-.temp{display:flex;align-items:center;gap:10px;margin-top:12px;padding:8px 12px;border-radius:10px;background:var(--bg)}
-.temp svg{flex:none;color:var(--accent)}
+.temp{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;margin-bottom:12px}
+.temp svg{flex:none;color:var(--accent);margin-left:-3px}
 .temp b{font:700 20px/1.2 var(--display);font-variant-numeric:tabular-nums;white-space:nowrap}
-.temp .note{font-size:13px;line-height:1.35}
+.temp .note span{display:inline-block;margin-right:4px}
+.temp .note{flex:1 1 104px;font-size:13px;line-height:1.35}
 .foot{margin:0;padding:14px 18px;border-top:1px solid var(--line);font-size:13px;color:var(--muted)}
 .foot a{color:var(--accent)}
 .pin{display:flex;align-items:center;justify-content:center;width:36px;height:26px;border-radius:13px;font:700 14px/1 var(--display);color:#fff;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.45);font-variant-numeric:tabular-nums}
@@ -146,6 +151,11 @@ ol.rank .v{font:700 18px var(--display);font-variant-numeric:tabular-nums}
 .anio-row{display:flex;align-items:center;gap:12px;margin:10px 0}
 .anio{height:44px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--fg);font:600 17px var(--display);padding:0 10px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+@media (max-width:350px){
+  .lect .num{font-size:46px}
+  .lect .num.empty{font-size:30px}
+  .lect .num small{font-size:17px;margin-left:4px}
+}
 @media (max-width:600px){
   .controls .seg{width:100%}
   .controls .seg button{flex:1;padding:0 2px;font-size:16px}
@@ -550,14 +560,16 @@ function icono(d, w = 20) {
   return s;
 }
 
-function tarjetaTemp(tc, id) {
+function tarjetaTemp(tc) {
   const {t} = tc;
-  const otra = tc.id === id ? '' : ` Estación ${S.est[tc.id].nombre}, a ${fmt1.format(tc.km)} km.`;
-  const extremos = t.horas > 1 ? `Mín. ${fmt1.format(t.min)}, máx. ${fmt1.format(t.max)} en ${t.horas} h. ` : '';
+  const fin = new Date(t.hora_utc), ini = new Date(fin - t.horas * 3600000);
+  const lineas = t.horas > 1
+    ? [`Mín. ${fmt1.format(t.min)}, máx. ${fmt1.format(t.max)}`, `de ${tfHM.format(ini)} a ${tfHM.format(fin)}`]
+    : [`Dato de las ${tfHM.format(fin)}`];
   return el('div', {class: 'temp', role: 'group', 'aria-label': 'Temperatura'},
     icono('M14 14.8V5a2 2 0 1 0-4 0v9.8a4 4 0 1 0 4 0z'),
     el('b', {}, `${fmt1.format(t.c)} °C`),
-    el('span', {class: 'note'}, `${extremos}Dato de las ${tfHM.format(new Date(t.hora_utc))}.${otra}`));
+    el('span', {class: 'note'}, ...lineas.map(x => el('span', {}, x + ' '))));
 }
 
 function renderDetail() {
@@ -591,7 +603,6 @@ function renderDetail() {
     parts.push(el('div', {class: 'note'}, `Estación ${id}, a ${Math.round(e.alt)} m de altitud`));
   }
   const tc = tempCercana(S.pos || m || e);
-  if (tc) parts.push(tarjetaTemp(tc, id));
   const th = WINDOWS[S.win].th, top = th[th.length - 1];
   const frac = a ? Math.min(1, Math.sqrt(a.mm / top)) : 0;
   const fill = el('div', {class: 'fill', style: `background:${colorVar(bucket(a && a.mm, th))}`});
@@ -600,10 +611,13 @@ function renderDetail() {
   const gauge = el('div', {class: 'gauge', role: 'img', 'aria-label': a ? `Nivel: ${fmt1.format(a.mm)} litros por metro cuadrado de un máximo de escala de ${top}` : 'Sin dato'},
     el('div', {class: 'tube'}, fill), ticks);
   parts.push(el('div', {class: 'reading'},
-    el('div', {class: a ? 'num' : 'num empty'}, a ? fmt1.format(a.mm) : 'Sin dato', a ? el('small', {}, 'l/m²') : ''), gauge));
+    el('div', {class: 'lect'},
+      tc ? tarjetaTemp(tc) : '',
+      el('div', {class: a ? 'num' : 'num empty'}, a ? fmt1.format(a.mm) : 'Sin dato', a ? el('small', {}, 'l/m²') : ''),
+      el('div', {class: 'note'}, `${cap(winUltimas(S.win))}.`)), gauge));
   requestAnimationFrame(() => requestAnimationFrame(() => { fill.style.height = (frac * 100) + '%'; }));
   const need = WINDOWS[S.win].h;
-  let note = `${cap(winUltimas(S.win))}.`;
+  let note = '';
   if (!a) {
     const raw = accRaw(id);
     note += raw ? ` Aún no hay dato suficiente: se tienen ${raw.horas_con_dato} de ${need} h y la cifra aparecerá al llegar al 90 %.`
@@ -615,7 +629,8 @@ function renderDetail() {
   }
   const sust = S.latest.estaciones[id] && S.latest.estaciones[id].dias_de;
   if (sust && WINDOWS[S.win].h >= 48) note += ` Los días completos son datos de ${sust.nombre}, a ${fmt1.format(sust.distancia_km)} km: esta estación no tiene serie diaria.`;
-  parts.push(el('div', {class: 'note'}, note));
+  if (tc && tc.id !== id) note += ` Temperatura de ${S.est[tc.id].nombre}, a ${fmt1.format(tc.km)} km.`;
+  if (note) parts.push(el('div', {class: 'note'}, note.trim()));
   parts.push(el('div', {class: 'chips'}, ...ORDEN.map(w => {
     const x = acc(id, w);
     return el('button', {class: 'chip', type: 'button', 'aria-pressed': String(w === S.win), onclick: () => { S.win = w; render(); }},
