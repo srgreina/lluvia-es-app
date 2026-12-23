@@ -173,6 +173,17 @@ def test_reintento_429():
     assert esperas == [15, 30, 60, 120, 120] and sum(esperas) < 400, esperas
 
 
+def test_temperaturas():
+    obs = [{"idema": "A", "fint": "2026-12-22T08:00:00", "ta": -5.0},            # fuera de las 24 h
+           {"idema": "A", "fint": "2026-12-23T09:00:00", "ta": 9.0, "tamin": 8.5, "tamax": 9.4},
+           {"idema": "A", "fint": "2026-12-23T10:00:00", "ta": 0.0, "tamin": None},   # 0 °C es un dato
+           {"idema": "A", "fint": "2026-12-23T11:00:00", "prec": 0.0},               # sin temperatura
+           {"idema": "B", "fint": "2026-12-23T10:00:00", "prec": 1.0},
+           {"idema": "Z", "fint": "2026-12-23T10:00:00", "ta": 20.0}]                 # otra provincia
+    assert horario.temperaturas(obs, {"A", "B"}) == {
+        "A": {"c": 0.0, "hora_utc": "2026-12-23T10:00Z", "min": 0.0, "max": 9.4, "horas": 2}}
+
+
 def test_embalses():
     html = """<html><body><table><tbody>
     <tr class="embalses-data-row"><td>16 EMBALSE DE LA CONCEPCIÓN</td><td>57.54</td><td>26.87</td><td>46.7</td><td>26.35</td><td>45.8</td><td>34.01</td><td>59.1</td><td>31.8</td></tr>

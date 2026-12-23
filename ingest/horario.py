@@ -31,6 +31,25 @@ def a_dataframe(observaciones, ids_validos):
     return pd.DataFrame(filas, columns=COLUMNAS)
 
 
+def temperaturas(observaciones, ids_validos):
+    """Última temperatura (°C) de cada estación que la mide, con mínima y máxima de las horas recibidas.
+    `horas` dice cuántas horas cubren esos extremos: AEMET no siempre entrega las 24. No se archiva."""
+    filas = {}
+    for o in observaciones:
+        if o.get("idema") not in ids_validos or not o.get("fint") or o.get("ta") in (None, ""):
+            continue
+        filas.setdefault(o["idema"], {})[pd.Timestamp(o["fint"], tz="UTC")] = o
+    salida = {}
+    for est, por_hora in filas.items():
+        ult = max(por_hora)
+        ventana = [o for t, o in por_hora.items() if t > ult - timedelta(hours=24)]
+        extremo = lambda o, k: float(o["ta"] if o.get(k) in (None, "") else o[k])
+        salida[est] = {"c": float(por_hora[ult]["ta"]), "hora_utc": ult.strftime("%Y-%m-%dT%H:%MZ"),
+                       "min": min(extremo(o, "tamin") for o in ventana),
+                       "max": max(extremo(o, "tamax") for o in ventana), "horas": len(ventana)}
+    return salida
+
+
 def _ruta_mes(data_dir, anio, mes):
     return Path(data_dir) / "horario" / f"{anio:04d}" / f"{mes:02d}.parquet"
 
@@ -181,9 +200,13 @@ def main():
     for est, s in dias_de.items():
         if est in latest["estaciones"]:
             latest["estaciones"][est]["dias_de"] = s
+    temps = temperaturas(obs, ids)
+    for est, t in temps.items():
+        if est in latest["estaciones"]:
+            latest["estaciones"][est]["temp"] = t
     escribir_json(data / "latest.json", latest)
     print(f"Observaciones recibidas: {len(obs)} | filas de Málaga: {len(df)} | "
-          f"estaciones en latest: {reciente.estacion.nunique()}")
+          f"estaciones en latest: {reciente.estacion.nunique()} | con temperatura: {len(temps)}")
 
 
 if __name__ == "__main__":
