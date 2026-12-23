@@ -43,7 +43,7 @@ jobs:
           done
 
       - name: Pasar el relevo
-        if: always() && steps.turno.outputs.mio == 'si'
+        if: '!cancelled() && steps.turno.outputs.mio == ''si'''
         run: |
           for i in 1 2 3 4 5; do
             gh api -X POST "$API/reloj.yml/dispatches" -f ref=main && exit 0
